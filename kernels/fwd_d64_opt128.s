@@ -445,6 +445,7 @@ fmha_fwd_d64_bf16_causal:
 	ds_read_b128 v[34:37], v114 offset:4352
 	ds_read_b128 v[88:91], v114 offset:4384
 	s_waitcnt lgkmcnt(1)
+	s_setprio 3
 	v_mfma_f32_32x32x16_bf16 v[50:65], v[34:37], v[70:73], 0
 	ds_read_b128 v[34:37], v114 offset:4864
 	ds_read_b128 v[124:127], v114 offset:4896
@@ -453,14 +454,17 @@ fmha_fwd_d64_bf16_causal:
 	v_mfma_f32_32x32x16_bf16 v[50:65], v[88:91], v[74:77], v[50:65]
 	s_waitcnt lgkmcnt(0)
 	v_mfma_f32_32x32x16_bf16 v[34:49], v[124:127], v[74:77], v[34:49]
+	s_setprio 0
 	s_waitcnt vmcnt(0)
 	s_barrier
 	ds_read_b128 v[88:91], v115 offset:8704
 	s_waitcnt lgkmcnt(0)
+	s_setprio 3
 	v_mfma_f32_32x32x16_bf16 v[50:65], v[88:91], v[78:81], v[50:65]
 	ds_read_b128 v[88:91], v115 offset:9216
 	s_waitcnt lgkmcnt(0)
 	v_mfma_f32_32x32x16_bf16 v[34:49], v[88:91], v[78:81], v[34:49]
+	s_setprio 0
 	ds_read_b128 v[88:91], v115 offset:8736
 	ds_read_b128 v[124:127], v115 offset:9248
 	s_add_i32 s41, s14, 64
@@ -820,6 +824,7 @@ fmha_fwd_d64_bf16_causal:
 	v_cvt_pk_bf16_f32 v47, v123, v126
 	v_cvt_pk_bf16_f32 v46, v65, v85
 	ds_read_b128 v[56:59], v101
+	s_setprio 3
 	v_pk_mul_f32 v[32:33], v[32:33], v[34:35] op_sel_hi:[1,0]
 	v_pk_mul_f32 v[30:31], v[30:31], v[34:35] op_sel_hi:[1,0]
 	v_pk_mul_f32 v[28:29], v[28:29], v[34:35] op_sel_hi:[1,0]
@@ -863,6 +868,7 @@ fmha_fwd_d64_bf16_causal:
 	ds_bpermute_b32 v46, v100, v45
 	s_waitcnt lgkmcnt(1)
 	v_mfma_f32_32x32x16_bf16 v[2:17], v[122:125], v[60:63], v[2:17]
+	s_setprio 0
 	s_waitcnt vmcnt(0)
 	v_perm_b32 v47, v90, v92, s16
 	v_perm_b32 v48, v90, v92, s34
@@ -888,6 +894,7 @@ fmha_fwd_d64_bf16_causal:
 	s_waitcnt lgkmcnt(0)
 	s_barrier
 	ds_read_b128 v[56:59], v105
+	s_setprio 3
 	v_cvt_pk_bf16_f32 v55, v54, v55
 	v_cvt_pk_bf16_f32 v54, v52, v53
 	v_cvt_pk_bf16_f32 v53, v36, v51
@@ -911,6 +918,7 @@ fmha_fwd_d64_bf16_causal:
 	s_cmp_lg_u32 s24, s40
 	s_waitcnt lgkmcnt(0)
 	v_mfma_f32_32x32x16_bf16 v[2:17], v[36:39], v[40:43], v[2:17]
+	s_setprio 0
 	s_cbranch_scc0 6
 	v_mov_b32_e32 v122, v89
 	v_mov_b32_e32 v97, v35

@@ -727,8 +727,7 @@ fmha_fwd_d64_bf16_causal:
 	v_cndmask_b32_e32 v125, 0, v89, vcc
 	v_mov_b32_e32 v124, v65
 	v_pk_mul_f32 v[124:125], s[12:13], v[124:125]
-	s_nop 0
-	s_setprio 3
+	s_setprio 2
 	v_fma_f32 v50, s13, v50, -v125
 	v_exp_f32_e32 v65, v50
 	v_fma_f32 v50, s13, v51, -v125

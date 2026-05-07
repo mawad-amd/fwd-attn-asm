@@ -6,17 +6,17 @@ Hand-optimized gfx950 assembly FWD attention kernel that beats CK tile by 6-7%.
 
 **Shape:** B=4, S=8192, HQ=64, HKV=8, D=64, BF16, causal
 
-| Run | v3 (latest) | v2 (s_setprio) | orig (128 VGPRs) | CK aiter | v3 vs CK |
-|-----|-------------|----------------|-------------------|----------|----------|
-| 0   | 2.844 ms (1546 TF) | 2.910 ms (1511 TF) | 2.960 ms (1486 TF) | 3.034 ms (1449 TF) | 1.067x |
-| 1   | 2.857 ms (1539 TF) | 2.912 ms (1510 TF) | 2.948 ms (1492 TF) | 3.052 ms (1441 TF) | 1.068x |
-| 2   | 2.865 ms (1535 TF) | 2.928 ms (1502 TF) | 2.948 ms (1492 TF) | 3.062 ms (1437 TF) | 1.068x |
-| 3   | 2.868 ms (1534 TF) | 2.948 ms (1492 TF) | 2.970 ms (1481 TF) | 3.087 ms (1425 TF) | 1.077x |
-| 4   | 2.879 ms (1528 TF) | 2.941 ms (1496 TF) | 2.967 ms (1482 TF) | 3.075 ms (1430 TF) | 1.068x |
+| Run | v4 (latest) | v3 | CK aiter | v4 vs CK |
+|-----|-------------|-------|----------|----------|
+| 0   | 2.835 ms (1551 TF) | 2.936 ms (1498 TF) | 3.023 ms (1455 TF) | 1.066x |
+| 1   | 2.838 ms (1550 TF) | 2.933 ms (1499 TF) | 3.038 ms (1448 TF) | 1.070x |
+| 2   | 2.839 ms (1549 TF) | 2.948 ms (1492 TF) | 3.040 ms (1447 TF) | 1.071x |
+| 3   | 2.841 ms (1548 TF) | 2.949 ms (1491 TF) | 3.045 ms (1445 TF) | 1.072x |
+| 4   | 2.844 ms (1546 TF) | 2.943 ms (1494 TF) | 3.049 ms (1442 TF) | 1.072x |
 
-**Best: 2.844 ms (1546 TFLOPS) — 6.3% faster than CK**
+**Best: 2.835 ms (1551 TFLOPS) — 6.6% faster than CK**
 
-**Average: 2.863 ms (1536 TFLOPS) — 6.5% faster than CK**
+**Average: 2.839 ms (1549 TFLOPS) — 7.0% faster than CK**
 
 Correctness: `cos=1.000000, max_diff=0.000000` (bit-perfect vs CK reference)
 
@@ -44,7 +44,13 @@ Result: +0.8% over v1.
 
 3. **Removed dead `s_nop 0`** between `s_lshr_b32` and `v_add_u32_e32` (SALU→VALU forwarding doesn't need a NOP on gfx950).
 
-Result: +2.2% over v2, total **6.5% faster than CK** average.
+### v4: Tuned priority levels + NOP removal
+
+1. **Reduced exp chain priority from 3 to 2** — `s_setprio 2` instead of `s_setprio 3` around the softmax exp+sum section. Tested all combinations: prio 3 (v3), prio 2 (v4), all-prio-2 (worse), no-exp-prio (much worse). Prio 2 is the sweet spot — high enough to keep the exp chain fed, low enough to let other waves' memory operations complete. MFMA blocks stay at prio 3.
+
+2. **Removed dead `s_nop 0`** between `v_pk_mul_f32` and `s_setprio` (no hazard on gfx950, s_setprio doesn't read VGPRs).
+
+Result: +3.6% over v3, total **7.0% faster than CK** average.
 
 ### Why the kernel is memory-limited
 

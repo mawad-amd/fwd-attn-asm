@@ -480,7 +480,7 @@ fmha_fwd_d64_bf16_causal:
 	s_andn2_b64 vcc, exec, s[0:1]
 	s_waitcnt lgkmcnt(0)
 	v_mfma_f32_32x32x16_bf16 v[34:49], v[124:127], v[66:69], v[34:49]
-	s_cbranch_vccnz 297
+	s_cbranch_vccnz .Lcausal_skip
 	v_readfirstlane_b32 s0, v0
 	s_lshr_b32 s0, s0, 1
 	s_and_b32 s0, s0, 0x7fffffe0
@@ -682,6 +682,7 @@ fmha_fwd_d64_bf16_causal:
 	s_and_b64 s[8:9], s[8:9], vcc
 	s_and_b64 vcc, s[8:9], s[0:1]
 	v_cndmask_b32_e32 v49, v94, v49, vcc
+.Lcausal_skip:
 	v_add_u32_e32 v85, v113, v110
 	buffer_load_dwordx2 v[88:89], v85, s[44:47], 0 offen
 	v_add_u32_e32 v85, v112, v110
@@ -710,7 +711,6 @@ fmha_fwd_d64_bf16_causal:
 	v_perm_b32 v91, v89, v91, s34
 	v_readfirstlane_b32 s0, v0
 	s_lshr_b32 s0, s0, 6
-	s_nop 0
 	v_add_u32_e32 v88, s0, v96
 	v_mad_u64_u32 v[88:89], s[0:1], v88, s23, v[86:87]
 	v_add_u32_e32 v89, 0x1000, v88
@@ -728,6 +728,7 @@ fmha_fwd_d64_bf16_causal:
 	v_mov_b32_e32 v124, v65
 	v_pk_mul_f32 v[124:125], s[12:13], v[124:125]
 	s_nop 0
+	s_setprio 3
 	v_fma_f32 v50, s13, v50, -v125
 	v_exp_f32_e32 v65, v50
 	v_fma_f32 v50, s13, v51, -v125
@@ -815,6 +816,7 @@ fmha_fwd_d64_bf16_causal:
 	v_add_f32_e32 v34, v53, v34
 	v_add_f32_e32 v34, v54, v34
 	v_add_f32_e32 v45, v55, v34
+	s_setprio 0
 	v_fma_f32 v34, s13, v122, -v125
 	v_exp_f32_e32 v34, v34
 	s_waitcnt lgkmcnt(0)
@@ -878,7 +880,7 @@ fmha_fwd_d64_bf16_causal:
 	s_add_i32 s40, s40, 1
 	s_cmp_ge_i32 s40, s30
 	ds_write2_b32 v88, v49, v56 offset0:8 offset1:12
-	s_cbranch_scc1 15
+	s_cbranch_scc1 .Lloop_exit
 	v_readfirstlane_b32 s0, v0
 	s_lshr_b32 s8, s0, 6
 	s_add_i32 s0, s8, s41
@@ -891,6 +893,7 @@ fmha_fwd_d64_bf16_causal:
 	v_lshlrev_b32_e32 v47, 1, v84
 	buffer_load_dwordx4 v47, s[36:39], 0 offen lds
 	s_mov_b32 s14, s41
+.Lloop_exit:
 	s_waitcnt lgkmcnt(0)
 	s_barrier
 	ds_read_b128 v[56:59], v105
@@ -919,13 +922,14 @@ fmha_fwd_d64_bf16_causal:
 	s_waitcnt lgkmcnt(0)
 	v_mfma_f32_32x32x16_bf16 v[2:17], v[36:39], v[40:43], v[2:17]
 	s_setprio 0
-	s_cbranch_scc0 6
+	s_cbranch_scc0 .Lloop_done
 	v_mov_b32_e32 v122, v89
 	v_mov_b32_e32 v97, v35
 	s_branch .Lloop_reinit
 	s_mov_b64 vcc, exec
-	s_cbranch_execnz 152
-	s_branch 195
+	s_cbranch_execnz .Lepilogue_store
+	s_branch .Lendpgm
+.Lloop_done:
 	v_log_f32_e32 v34, v35
 	v_mul_f32_e32 v36, s13, v89
 	s_mov_b32 s0, 0x3f317217
@@ -1021,7 +1025,8 @@ fmha_fwd_d64_bf16_causal:
 	v_cvt_pk_bf16_f32 v26, v47, s0
 	v_cvt_pk_bf16_f32 v3, v32, v33
 	s_mov_b64 vcc, 0
-	s_branch 44
+	s_branch .Lendpgm
+.Lepilogue_store:
 	s_waitcnt vmcnt(0)
 	v_mul_f32_e32 v2, s13, v87
 	v_readfirstlane_b32 s0, v0
@@ -1061,6 +1066,7 @@ fmha_fwd_d64_bf16_causal:
 	v_mov_b32_e32 v7, 0
 	v_mov_b32_e32 v5, 0
 	v_mov_b32_e32 v3, 0
+.Lendpgm:
 	s_mov_b64 s[8:9], exec
 	s_sub_i32 s0, s6, s7
 	s_lshl_b32 s10, s0, 6

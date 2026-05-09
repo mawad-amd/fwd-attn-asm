@@ -454,7 +454,7 @@ fmha_fwd_d64_bf16_causal:
 	v_mfma_f32_32x32x16_bf16 v[50:65], v[88:91], v[74:77], v[50:65]
 	s_waitcnt lgkmcnt(0)
 	v_mfma_f32_32x32x16_bf16 v[34:49], v[124:127], v[74:77], v[34:49]
-	s_setprio 0
+	s_setprio 1
 	s_waitcnt vmcnt(0)
 	s_barrier
 	ds_read_b128 v[88:91], v115 offset:8704
@@ -464,7 +464,7 @@ fmha_fwd_d64_bf16_causal:
 	ds_read_b128 v[88:91], v115 offset:9216
 	s_waitcnt lgkmcnt(0)
 	v_mfma_f32_32x32x16_bf16 v[34:49], v[88:91], v[78:81], v[34:49]
-	s_setprio 0
+	s_setprio 1
 	ds_read_b128 v[88:91], v115 offset:8736
 	ds_read_b128 v[124:127], v115 offset:9248
 	s_add_i32 s41, s14, 64

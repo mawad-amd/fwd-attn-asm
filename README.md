@@ -1,22 +1,22 @@
 # FWD D=64 Attention Kernel Optimization — MI355X gfx950
 
-Hand-optimized gfx950 assembly FWD attention kernel that beats CK tile by 6-7%.
+Hand-optimized gfx950 assembly FWD attention kernel that beats CK tile by 7.1%.
 
 ## Results
 
 **Shape:** B=4, S=8192, HQ=64, HKV=8, D=64, BF16, causal
 
-| Run | v4 (latest) | v3 | CK aiter | v4 vs CK |
+| Run | v5 (latest) | v4 | CK aiter | v5 vs CK |
 |-----|-------------|-------|----------|----------|
-| 0   | 2.835 ms (1551 TF) | 2.936 ms (1498 TF) | 3.023 ms (1455 TF) | 1.066x |
-| 1   | 2.838 ms (1550 TF) | 2.933 ms (1499 TF) | 3.038 ms (1448 TF) | 1.070x |
-| 2   | 2.839 ms (1549 TF) | 2.948 ms (1492 TF) | 3.040 ms (1447 TF) | 1.071x |
-| 3   | 2.841 ms (1548 TF) | 2.949 ms (1491 TF) | 3.045 ms (1445 TF) | 1.072x |
-| 4   | 2.844 ms (1546 TF) | 2.943 ms (1494 TF) | 3.049 ms (1442 TF) | 1.072x |
+| 0   | 2.830 ms (1554 TF) | 2.833 ms (1552 TF) | 3.026 ms (1453 TF) | 1.069x |
+| 1   | 2.836 ms (1551 TF) | 2.826 ms (1556 TF) | 3.028 ms (1453 TF) | 1.068x |
+| 2   | 2.835 ms (1551 TF) | 2.829 ms (1555 TF) | 3.035 ms (1449 TF) | 1.071x |
+| 3   | 2.838 ms (1550 TF) | 2.832 ms (1553 TF) | 3.034 ms (1449 TF) | 1.069x |
+| 4   | 2.841 ms (1548 TF) | 2.837 ms (1550 TF) | 3.043 ms (1445 TF) | 1.071x |
 
-**Best: 2.835 ms (1551 TFLOPS) — 6.6% faster than CK**
+**Best: 2.826 ms (1556 TFLOPS) — 6.6% faster than CK**
 
-**Average: 2.839 ms (1549 TFLOPS) — 7.0% faster than CK**
+**Average: 2.831 ms (1553 TFLOPS) — 7.1% faster than CK**
 
 Correctness: `cos=1.000000, max_diff=0.000000` (bit-perfect vs CK reference)
 
@@ -50,7 +50,13 @@ Result: +0.8% over v1.
 
 2. **Removed dead `s_nop 0`** between `v_pk_mul_f32` and `s_setprio` (no hazard on gfx950, s_setprio doesn't read VGPRs).
 
-Result: +3.6% over v3, total **7.0% faster than CK** average.
+Result: +3.6% over v3.
+
+### v5: QK^T priority floor raised to 1
+
+Between the two QK^T MFMA clusters (separated by a barrier for V transpose LDS reads), the wave previously dropped to `s_setprio 0`. Raising this floor to `s_setprio 1` gives the wave slightly higher scheduling priority while waiting at the barrier, which helps LDS reads return sooner when the barrier releases. Tested floor-1 everywhere (v10a) vs only between QK clusters (v10b) — targeted placement wins.
+
+Result: +0.3% over v4, total **7.1% faster than CK** average.
 
 ### Why the kernel is memory-limited
 

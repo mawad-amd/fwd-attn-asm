@@ -231,7 +231,7 @@ fmha_fwd_d64_bf16_causal:
 	s_sub_i32 s1, s1, s14
 	s_or_b32 s1, s1, 63
 	s_cmp_gt_i32 s1, 63
-	s_cbranch_scc0 961
+	s_cbranch_scc0 .Lno_work
 	s_ashr_i32 s8, s1, 31
 	s_lshr_b32 s8, s8, 26
 	s_add_i32 s1, s1, s8
@@ -454,7 +454,7 @@ fmha_fwd_d64_bf16_causal:
 	v_mfma_f32_32x32x16_bf16 v[50:65], v[88:91], v[74:77], v[50:65]
 	s_waitcnt lgkmcnt(0)
 	v_mfma_f32_32x32x16_bf16 v[34:49], v[124:127], v[74:77], v[34:49]
-	s_setprio 0
+	s_setprio 1
 	s_waitcnt vmcnt(0)
 	s_barrier
 	ds_read_b128 v[88:91], v115 offset:8704
@@ -464,7 +464,7 @@ fmha_fwd_d64_bf16_causal:
 	ds_read_b128 v[88:91], v115 offset:9216
 	s_waitcnt lgkmcnt(0)
 	v_mfma_f32_32x32x16_bf16 v[34:49], v[88:91], v[78:81], v[34:49]
-	s_setprio 0
+	s_setprio 1
 	ds_read_b128 v[88:91], v115 offset:8736
 	ds_read_b128 v[124:127], v115 offset:9248
 	s_add_i32 s41, s14, 64
@@ -869,7 +869,7 @@ fmha_fwd_d64_bf16_causal:
 	ds_bpermute_b32 v46, v100, v45
 	s_waitcnt lgkmcnt(1)
 	v_mfma_f32_32x32x16_bf16 v[2:17], v[122:125], v[60:63], v[2:17]
-	s_setprio 0
+	s_setprio 1
 	s_waitcnt vmcnt(0)
 	v_perm_b32 v47, v90, v92, s16
 	v_perm_b32 v48, v90, v92, s34
@@ -879,20 +879,14 @@ fmha_fwd_d64_bf16_causal:
 	s_add_i32 s40, s40, 1
 	s_cmp_ge_i32 s40, s30
 	ds_write2_b32 v88, v49, v56 offset0:8 offset1:12
-	s_cbranch_scc1 .Lloop_exit
+	s_cbranch_scc1 .Lpv2_lgkmcnt
 	v_readfirstlane_b32 s0, v0
 	s_lshr_b32 s8, s0, 6
 	s_add_i32 s0, s8, s41
 	v_add_u32_e32 v47, s0, v95
 	v_mad_u64_u32 v[84:85], s[0:1], v47, s15, v[82:83]
-	s_barrier
-	s_mul_i32 s0, s8, 0x410
-	s_addk_i32 s0, 0x1100
-	s_mov_b32 m0, s0
-	v_lshlrev_b32_e32 v47, 1, v84
-	buffer_load_dwordx4 v47, s[36:39], 0 offen lds
 	s_mov_b32 s14, s41
-.Lloop_exit:
+.Lpv2_lgkmcnt:
 	s_waitcnt lgkmcnt(0)
 	s_barrier
 	ds_read_b128 v[56:59], v105
@@ -920,11 +914,17 @@ fmha_fwd_d64_bf16_causal:
 	s_cmp_lg_u32 s24, s40
 	s_waitcnt lgkmcnt(0)
 	v_mfma_f32_32x32x16_bf16 v[2:17], v[36:39], v[40:43], v[2:17]
-	s_setprio 0
+	s_setprio 1
 	s_cbranch_scc0 .Lloop_done
 	v_mov_b32_e32 v122, v89
 	v_mov_b32_e32 v97, v35
+	s_mul_i32 s0, s8, 0x410
+	s_addk_i32 s0, 0x1100
+	s_mov_b32 m0, s0
+	v_lshlrev_b32_e32 v47, 1, v84
+	buffer_load_dwordx4 v47, s[36:39], 0 offen lds
 	s_branch .Lloop_reinit
+.Lno_work:
 	s_mov_b64 vcc, exec
 	s_cbranch_execnz .Lepilogue_store
 	s_branch .Lendpgm

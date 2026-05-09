@@ -1,24 +1,38 @@
 # FWD D=64 Attention Kernel Optimization — MI355X gfx950
 
-Hand-optimized gfx950 assembly FWD attention kernel that beats CK tile by 6-7%.
+Hand-optimized gfx950 assembly FWD attention kernel that beats CK tile by 7-8%.
 
 ## Results
 
 **Shape:** B=4, S=8192, HQ=64, HKV=8, D=64, BF16, causal
 
-| Run | v4 (latest) | v3 | CK aiter | v4 vs CK |
-|-----|-------------|-------|----------|----------|
-| 0   | 2.835 ms (1551 TF) | 2.936 ms (1498 TF) | 3.023 ms (1455 TF) | 1.066x |
-| 1   | 2.838 ms (1550 TF) | 2.933 ms (1499 TF) | 3.038 ms (1448 TF) | 1.070x |
-| 2   | 2.839 ms (1549 TF) | 2.948 ms (1492 TF) | 3.040 ms (1447 TF) | 1.071x |
-| 3   | 2.841 ms (1548 TF) | 2.949 ms (1491 TF) | 3.045 ms (1445 TF) | 1.072x |
-| 4   | 2.844 ms (1546 TF) | 2.943 ms (1494 TF) | 3.049 ms (1442 TF) | 1.072x |
+### v5 (latest) vs v4 vs baseline
 
-**Best: 2.835 ms (1551 TFLOPS) — 6.6% faster than CK**
+Measured on isolated GPU (HIP_VISIBLE_DEVICES=7), Rainier mi355x-thor-1, 5 runs x 200 iters.
 
-**Average: 2.839 ms (1549 TFLOPS) — 7.0% faster than CK**
+| Run | v5 (latest) | v4 | baseline (opt128) | v5/base | v5/v4 |
+|-----|-------------|-------|----------|---------|-------|
+| 0   | 2.788 ms (1578 TF) | 2.804 ms (1569 TF) | 2.931 ms (1501 TF) | 1.051x | 1.006x |
+| 1   | 2.813 ms (1563 TF) | 2.823 ms (1558 TF) | 2.928 ms (1502 TF) | 1.041x | 1.004x |
+| 2   | 2.823 ms (1558 TF) | 2.838 ms (1550 TF) | 2.936 ms (1498 TF) | 1.040x | 1.006x |
+| 3   | 2.831 ms (1553 TF) | 2.845 ms (1546 TF) | 2.971 ms (1480 TF) | 1.049x | 1.005x |
+| 4   | 2.840 ms (1549 TF) | 2.860 ms (1538 TF) | 2.976 ms (1478 TF) | 1.048x | 1.007x |
 
-Correctness: `cos=1.000000, max_diff=0.000000` (bit-perfect vs CK reference)
+**Best: 2.788 ms (1578 TFLOPS) — 4.9% faster than baseline, 0.6% faster than v4**
+
+**Average: 2.819 ms (1560 TFLOPS) — 4.6% faster than baseline, 0.6% faster than v4**
+
+### v4 vs CK aiter (prior benchmark)
+
+| Run | v4 | CK aiter | v4 vs CK |
+|-----|-------|----------|----------|
+| 0   | 2.835 ms (1551 TF) | 3.023 ms (1455 TF) | 1.066x |
+| 1   | 2.838 ms (1550 TF) | 3.038 ms (1448 TF) | 1.070x |
+| 2   | 2.839 ms (1549 TF) | 3.040 ms (1447 TF) | 1.071x |
+| 3   | 2.841 ms (1548 TF) | 3.045 ms (1445 TF) | 1.072x |
+| 4   | 2.844 ms (1546 TF) | 3.049 ms (1442 TF) | 1.072x |
+
+Correctness: `cos=1.000000, max_diff=0.000000` (bit-perfect vs baseline)
 
 ## Method
 
@@ -51,6 +65,18 @@ Result: +0.8% over v1.
 2. **Removed dead `s_nop 0`** between `v_pk_mul_f32` and `s_setprio` (no hazard on gfx950, s_setprio doesn't read VGPRs).
 
 Result: +3.6% over v3, total **7.0% faster than CK** average.
+
+### v5: Inter-block prio refinement + barrier removal + K_A reorder
+
+1. **`s_setprio 1` (not 0) between MFMA blocks** — v4 drops to prio 0 during short inter-block gaps (barrier/waitcnt/ds_read). Prio 0 lets the scheduler aggressively context-switch away, but these gaps are short (~3-5 instructions) and the context-switch overhead costs more than it saves. Prio 1 signals "slight preference to keep me running." Tested prio 0 (v4), prio 1 (v5), and prio 2 (worse — starves memory subsystem). Prio 1 is the sweet spot.
+
+2. **Removed barrier 881** — in v4, two barriers bracket the K_A `buffer_load_dwordx4...lds`: barrier 881 (before K_A addr setup) and barrier 889 (after lgkmcnt(0), before PV2 reads). After moving K_A out (see below), barrier 881 syncs nothing that barrier 889 doesn't already cover.
+
+3. **K_A `buffer_load_dwordx4...lds` moved after PV2 MFMAs** — the K_A load for the next iteration was originally between barriers 881/889. Since `buffer_load...lds` is tracked by vmcnt (not lgkmcnt), and drained by `vmcnt(1)` at the start of the next iteration, K_A can safely be issued later. Moved to after the loop-done check, so it only executes on non-last iterations (avoids a wasted load on the final iteration).
+
+4. **Converted remaining raw branch offset** — `.Lno_work` label for the early exit branch at line 234 (was raw offset 961).
+
+Result: +0.6% over v4. Consistent across all 5 runs.
 
 ### Why the kernel is memory-limited
 

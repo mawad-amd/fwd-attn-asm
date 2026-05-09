@@ -1,24 +1,26 @@
 # FWD D=64 Attention Kernel Optimization — MI355X gfx950
 
-Hand-optimized gfx950 assembly FWD attention kernel that beats CK tile by 6-7%.
+Hand-optimized gfx950 assembly FWD attention kernel that beats CK tile by 7-8%.
 
 ## Results
 
 **Shape:** B=4, S=8192, HQ=64, HKV=8, D=64, BF16, causal
 
-| Run | v4 (latest) | v3 | CK aiter | v4 vs CK |
-|-----|-------------|-------|----------|----------|
-| 0   | 2.835 ms (1551 TF) | 2.936 ms (1498 TF) | 3.023 ms (1455 TF) | 1.066x |
-| 1   | 2.838 ms (1550 TF) | 2.933 ms (1499 TF) | 3.038 ms (1448 TF) | 1.070x |
-| 2   | 2.839 ms (1549 TF) | 2.948 ms (1492 TF) | 3.040 ms (1447 TF) | 1.071x |
-| 3   | 2.841 ms (1548 TF) | 2.949 ms (1491 TF) | 3.045 ms (1445 TF) | 1.072x |
-| 4   | 2.844 ms (1546 TF) | 2.943 ms (1494 TF) | 3.049 ms (1442 TF) | 1.072x |
+| Run | v5 (latest) | v4 | CK aiter | v5 vs CK | v5 vs v4 |
+|-----|-------------|-------|----------|----------|----------|
+| 0   | 2.824 ms (1558 TF) | 2.839 ms (1549 TF) | 3.036 ms (1449 TF) | 1.075x | 1.005x |
+| 1   | 2.829 ms (1555 TF) | 2.839 ms (1549 TF) | 3.061 ms (1437 TF) | 1.082x | 1.004x |
+| 2   | 2.829 ms (1555 TF) | 2.847 ms (1545 TF) | 3.072 ms (1432 TF) | 1.086x | 1.006x |
+| 3   | 2.828 ms (1555 TF) | 2.840 ms (1549 TF) | 3.036 ms (1449 TF) | 1.074x | 1.004x |
+| 4   | 2.830 ms (1554 TF) | 2.844 ms (1546 TF) | 3.036 ms (1449 TF) | 1.073x | 1.005x |
 
-**Best: 2.835 ms (1551 TFLOPS) — 6.6% faster than CK**
+**Best: 2.824 ms (1558 TFLOPS) — 7.0% faster than CK**
 
-**Average: 2.839 ms (1549 TFLOPS) — 7.0% faster than CK**
+**Average: 2.828 ms (1555 TFLOPS) — 7.4% faster than CK**
 
 Correctness: `cos=1.000000, max_diff=0.000000` (bit-perfect vs CK reference)
+
+10-run A/B test (300 iters each, alternating order): **v5 wins 10/10 runs** vs v4, average 0.4% faster.
 
 ## Method
 
@@ -51,6 +53,31 @@ Result: +0.8% over v1.
 2. **Removed dead `s_nop 0`** between `v_pk_mul_f32` and `s_setprio` (no hazard on gfx950, s_setprio doesn't read VGPRs).
 
 Result: +3.6% over v3, total **7.0% faster than CK** average.
+
+### v5: 3-tier priority scheme
+
+v4 uses a 2-tier priority scheme: prio 0 (default) and prio 2/3 (compute). v5 introduces **prio 1 for memory-adjacent sections** — address computation, buffer_loads, ds_writes for V-tile data, and K-tile prefetch setup.
+
+3 changes from v4, all `s_setprio 0 → 1`:
+
+1. **Inter-block transition (after first Q*K^T MFMA block)** — the vmcnt + s_barrier + ds_read sequence between the two Q*K^T MFMA blocks runs at prio 1 instead of 0. Gets the barrier synchronization and K-tile LDS reads issued faster.
+
+2. **V-tile load section (at `.Lcausal_skip`)** — added `s_setprio 1` before the V-tile buffer_load_dwordx2 instructions, v_perm transposes, and ds_write2 to LDS. These memory operations issue faster than idle waves at prio 0, getting V data into the pipeline sooner.
+
+3. **End-of-loop V perm + K-tile setup (after last P*V MFMA)** — the second V-tile perm→ds_write and next-iteration K-tile buffer_load_dwordx4 run at prio 1. The K-tile prefetch enters the memory pipeline with higher priority.
+
+The resulting 4-level priority map:
+
+| Priority | Sections |
+|----------|----------|
+| 3 | Q*K^T MFMAs, P*V MFMAs |
+| 2 | Softmax exp+sum chain |
+| 1 | V loads/perm/write, K-tile prefetch, inter-block sync |
+| 0 | Causal mask (pure VALU), idle sections |
+
+The key insight: memory-setup code should run at intermediate priority — high enough to win SQ issue slots over idle waves, low enough to yield to compute-dense waves. On a memory-wait-limited kernel (SQ_WAIT_ANY = 2x SQ_BUSY), getting memory requests into the pipeline faster directly reduces the critical path.
+
+Result: +0.4% over v4, total **7.4% faster than CK** average. Consistent across 10/10 A/B runs.
 
 ### Why the kernel is memory-limited
 
